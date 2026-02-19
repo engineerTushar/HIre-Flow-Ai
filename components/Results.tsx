@@ -1,12 +1,16 @@
-import React from "react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import React, { useState } from "react";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { ScoreGauge } from "./ScoreGauge";
 import jsPDF from "jspdf";
 import { Button } from "@/components/ui/button";
-import { Download } from "lucide-react";
+import { Download, Check, X, ChevronDown, ChevronUp, Copy, CheckCircle2, AlertTriangle, Info, Zap, TrendingUp, Users, BookOpen, ShieldCheck } from "lucide-react";
+import { Progress } from "@/components/ui/progress";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { cn } from "@/lib/utils";
 
 interface Issue {
+    id: string;
     type: string;
     severity: "Critical" | "Warning" | "Info";
     problem_text: string;
@@ -17,36 +21,100 @@ interface Issue {
 interface ResultsProps {
     data: {
         overall_score: number;
+        detailed_scores: {
+            clarity: number;
+            inclusiveness: number;
+            structure: number;
+            market_competitiveness: number;
+            candidate_attractiveness: number;
+        };
         issues: Issue[];
-        benchmarks: string[];
+        thresholds?: {
+            critical: number;
+            warning: number;
+        };
+        benchmarks: {
+            industry_comparison: string;
+            time_to_hire_impact: string;
+            market_data: string[];
+        };
+        metrics: {
+            applicant_impact: {
+                diversity_increase: string;
+                barriers_count: number;
+            };
+            readability: {
+                score: number;
+                grade_level: string;
+                reading_time: string;
+            };
+        };
+        skills_analysis: {
+            impossible_combinations: string[];
+            missing_standard_skills: string[];
+        };
+        optimized_jd: string;
     };
+    onApplyFix?: (issue: Issue) => void;
+    originalContent?: string;
 }
 
-export const Results: React.FC<ResultsProps> = ({ data }) => {
+export const Results: React.FC<ResultsProps> = ({ data, onApplyFix, originalContent }) => {
+    const [expandedIssues, setExpandedIssues] = useState<string[]>([]);
+    const [copiedOptimized, setCopiedOptimized] = useState(false);
+
+    const toggleIssue = (id: string) => {
+        setExpandedIssues(prev =>
+            prev.includes(id) ? prev.filter(i => i !== id) : [...prev, id]
+        );
+    };
+
+    const copyToClipboard = (text: string, setter: (val: boolean) => void) => {
+        navigator.clipboard.writeText(text);
+        setter(true);
+        setTimeout(() => setter(false), 2000);
+    };
+
     const downloadPDF = () => {
         const doc = new jsPDF();
-        doc.setFontSize(20);
-        doc.text("Job Description Analysis Report", 20, 20);
-
-        doc.setFontSize(16);
-        doc.text(`Overall Score: ${data.overall_score}/100`, 20, 35);
+        doc.setFontSize(22);
+        doc.setTextColor(37, 99, 235);
+        doc.text("HireFlow Ai - JD Analysis Report", 20, 25);
 
         doc.setFontSize(14);
-        doc.text("Benchmarks:", 20, 50);
-        let y = 60;
-        data.benchmarks.forEach((benchmark) => {
+        doc.setTextColor(100);
+        doc.text(`Overall Score: ${data.overall_score}/100`, 20, 40);
+
+        doc.setFontSize(16);
+        doc.setTextColor(0);
+        doc.text("Detailed Scores", 20, 55);
+        let y = 65;
+        Object.entries(data.detailed_scores).forEach(([key, val]) => {
             doc.setFontSize(10);
-            doc.text(`- ${benchmark}`, 25, y);
+            const label = key.replace(/_/g, " ").replace(/\b\w/g, l => l.toUpperCase());
+            doc.text(`${label}: ${val}/10`, 25, y);
             y += 7;
         });
 
         y += 10;
-        doc.setFontSize(14);
-        doc.text("Issues Found:", 20, y);
+        doc.setFontSize(16);
+        doc.text("Key Benchmarks", 20, y);
+        y += 10;
+        doc.setFontSize(10);
+        doc.text(`• ${data.benchmarks.industry_comparison}`, 25, y); y += 7;
+        doc.text(`• ${data.benchmarks.time_to_hire_impact}`, 25, y); y += 7;
+        data.benchmarks.market_data.forEach(m => {
+            doc.text(`• ${m}`, 25, y);
+            y += 7;
+        });
+
+        y += 10;
+        doc.setFontSize(16);
+        doc.text("Issues Found", 20, y);
         y += 10;
 
         data.issues.forEach((issue, index) => {
-            if (y > 270) {
+            if (y > 260) {
                 doc.addPage();
                 y = 20;
             }
@@ -56,9 +124,9 @@ export const Results: React.FC<ResultsProps> = ({ data }) => {
             y += 7;
             doc.setFont("helvetica", "normal");
             doc.setFontSize(10);
-            doc.text(`Problem: ${issue.problem_text.substring(0, 80)}...`, 25, y);
+            doc.text(`Problem: ${issue.problem_text.substring(0, 90)}${issue.problem_text.length > 90 ? '...' : ''}`, 25, y);
             y += 5;
-            doc.text(`Fix: ${issue.suggested_fix.substring(0, 80)}...`, 25, y);
+            doc.text(`Fix: ${issue.suggested_fix.substring(0, 90)}${issue.suggested_fix.length > 90 ? '...' : ''}`, 25, y);
             y += 10;
         });
 
@@ -70,78 +138,218 @@ export const Results: React.FC<ResultsProps> = ({ data }) => {
         doc.save("hireflow-report.pdf");
     };
 
+    const getScoreColor = (score: number) => {
+        if (score >= 8) return "text-green-600";
+        if (score >= 6) return "text-blue-600";
+        if (score >= 4) return "text-amber-500";
+        return "text-red-500";
+    };
+
     return (
-        <div className="space-y-6 animate-in fade-in slide-in-from-bottom-5 duration-500">
-            <Card>
-                <CardHeader className="flex flex-row items-center justify-between pb-2">
-                    <CardTitle>Analysis Results</CardTitle>
-                    <Button variant="outline" size="sm" onClick={downloadPDF}>
-                        <Download className="mr-2 h-4 w-4" />
-                        Download PDF
-                    </Button>
-                </CardHeader>
-                <CardContent className="space-y-8 p-8">
-                    <div className="flex flex-col items-center justify-center py-6 bg-slate-50/50 dark:bg-slate-900/50 rounded-xl border border-slate-100 dark:border-slate-800">
-                        <ScoreGauge score={data.overall_score} />
-                        <p className="mt-2 text-sm text-muted-foreground font-medium">Overall Score</p>
-                    </div>
+        <div className="space-y-6 animate-in fade-in slide-in-from-bottom-5 duration-500 pb-10">
+            <div className="flex flex-col md:flex-row gap-6">
+                <Card className="flex-1">
+                    <CardHeader className="flex flex-row items-center justify-between pb-2">
+                        <CardTitle>Analysis Overview</CardTitle>
+                        <Button variant="outline" size="sm" onClick={downloadPDF} className="hidden sm:flex">
+                            <Download className="mr-2 h-4 w-4" />
+                            Download PDF
+                        </Button>
+                    </CardHeader>
+                    <CardContent className="space-y-6">
+                        <div className="flex flex-col items-center justify-center p-6 bg-slate-50/50 dark:bg-slate-900/50 rounded-xl border border-slate-100 dark:border-slate-800">
+                            <ScoreGauge score={data.overall_score} />
+                            <p className="mt-2 text-sm text-muted-foreground font-medium">Overall JD Score</p>
+                        </div>
 
-                    <div>
-                        <h3 className="text-lg font-semibold mb-3">Benchmarks</h3>
-                        <ul className="list-disc pl-5 space-y-1 text-sm text-muted-foreground">
-                            {data.benchmarks.map((point, i) => (
-                                <li key={i}>{point}</li>
-                            ))}
-                        </ul>
-                    </div>
-
-                    <div>
-                        <h3 className="text-lg font-semibold mb-3">Issues & Improvements</h3>
-                        <div className="space-y-5">
-                            {data.issues.map((issue, i) => (
-                                <Card key={i} className="border-l-2 border-l-primary/80 shadow-sm hover:shadow-md transition-shadow duration-200">
-                                    <CardContent className="pt-4">
-                                        <div className="flex items-center justify-between mb-2">
-                                            <div className="flex items-center gap-2">
-                                                <Badge
-                                                    variant={
-                                                        issue.severity === "Critical"
-                                                            ? "destructive"
-                                                            : issue.severity === "Warning"
-                                                                ? "warning" // Using custom variant or just yellow text if simple
-                                                                : "secondary"
-                                                    }
-                                                    className={
-                                                        issue.severity === "Warning" ? "bg-yellow-500 hover:bg-yellow-600 text-white" : ""
-                                                    }
-                                                >
-                                                    {issue.severity}
-                                                </Badge>
-                                                <span className="font-semibold text-sm">{issue.type}</span>
-                                            </div>
-                                        </div>
-
-                                        <div className="grid gap-3 text-sm">
-                                            <div className="bg-slate-100 dark:bg-slate-800/50 p-3 rounded border-l-2 border-slate-300 dark:border-slate-700">
-                                                <span className="font-semibold text-slate-700 dark:text-slate-300 block text-xs uppercase tracking-wider mb-1">Problem</span>
-                                                <span className="text-slate-900 dark:text-slate-100 italic">"{issue.problem_text}"</span>
-                                            </div>
-                                            <div className="text-muted-foreground text-sm">
-                                                <span className="font-semibold text-foreground">Why it matters: </span>
-                                                {issue.why_it_matters}
-                                            </div>
-                                            <div className="bg-green-50 dark:bg-green-950/20 p-3 rounded border-l-2 border-green-500">
-                                                <span className="font-semibold text-green-700 dark:text-green-400 block text-xs uppercase tracking-wider mb-1">Suggested Fix</span>
-                                                <span className="text-slate-800 dark:text-slate-200">{issue.suggested_fix}</span>
-                                            </div>
-                                        </div>
-                                    </CardContent>
-                                </Card>
+                        <div className="grid grid-cols-1 gap-4">
+                            {Object.entries(data.detailed_scores).map(([key, val]) => (
+                                <div key={key} className="space-y-1">
+                                    <div className="flex justify-between text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                                        <span>{key.replace(/_/g, " ")}</span>
+                                        <span className={getScoreColor(val)}>{val}/10</span>
+                                    </div>
+                                    <Progress value={val * 10} className="h-1.5" />
+                                </div>
                             ))}
                         </div>
+                    </CardContent>
+                </Card>
+
+                <div className="flex-1 space-y-6">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <Card className="bg-blue-50/30 border-blue-100 dark:bg-blue-900/10 dark:border-blue-900/30">
+                            <CardContent className="p-4 flex items-start gap-3">
+                                <TrendingUp className="w-5 h-5 text-blue-600 mt-1" />
+                                <div>
+                                    <p className="text-xs font-semibold text-blue-800 dark:text-blue-400 uppercase">Impact</p>
+                                    <p className="text-sm font-medium mt-1">{data.metrics.applicant_impact.diversity_increase}</p>
+                                </div>
+                            </CardContent>
+                        </Card>
+                        <Card className="bg-violet-50/30 border-violet-100 dark:bg-violet-900/10 dark:border-violet-900/30">
+                            <CardContent className="p-4 flex items-start gap-3">
+                                <BookOpen className="w-5 h-5 text-violet-600 mt-1" />
+                                <div>
+                                    <p className="text-xs font-semibold text-violet-800 dark:text-violet-400 uppercase">Readability</p>
+                                    <p className="text-sm font-medium mt-1">{data.metrics.readability.grade_level} Level • {data.metrics.readability.reading_time} read</p>
+                                </div>
+                            </CardContent>
+                        </Card>
                     </div>
-                </CardContent>
-            </Card>
+
+                    <Card>
+                        <CardHeader className="pb-2">
+                            <CardTitle className="text-sm flex items-center gap-2">
+                                <Zap className="w-4 h-4 text-amber-500" />
+                                Market Benchmarks
+                            </CardTitle>
+                        </CardHeader>
+                        <CardContent className="space-y-3">
+                            <div className="p-3 bg-slate-50 dark:bg-slate-900 rounded-lg text-sm border border-slate-100 dark:border-slate-800">
+                                <div className="flex items-center gap-2 mb-2 font-medium">
+                                    <Users className="w-4 h-4 text-blue-500" />
+                                    {data.benchmarks.industry_comparison}
+                                </div>
+                                <p className="text-muted-foreground text-xs">{data.benchmarks.time_to_hire_impact}</p>
+                            </div>
+                            <div className="flex flex-wrap gap-2">
+                                {data.benchmarks.market_data.map((m, i) => (
+                                    <Badge key={i} variant="secondary" className="font-normal text-[10px]">{m}</Badge>
+                                ))}
+                            </div>
+                        </CardContent>
+                    </Card>
+                </div>
+            </div>
+
+            <Tabs defaultValue="issues" className="w-full">
+                <TabsList className="grid w-full grid-cols-2">
+                    <TabsTrigger value="issues">Issues & Fixes ({data.issues.length})</TabsTrigger>
+                    <TabsTrigger value="optimized">Optimized Version</TabsTrigger>
+                </TabsList>
+
+                <TabsContent value="issues" className="space-y-4 mt-6">
+                    {data.skills_analysis.impossible_combinations.length > 0 && (
+                        <div className="p-4 bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-900 rounded-lg flex items-start gap-3">
+                            <AlertTriangle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
+                            <div>
+                                <p className="text-sm font-bold text-red-800 dark:text-red-400">Skill Realism Warning</p>
+                                <ul className="text-xs text-red-700 dark:text-red-500 list-disc pl-4 mt-1">
+                                    {data.skills_analysis.impossible_combinations.map((c, i) => <li key={i}>{c}</li>)}
+                                </ul>
+                            </div>
+                        </div>
+                    )}
+
+                    <div className="space-y-4">
+                        {data.issues.map((issue, i) => {
+                            const isExpanded = expandedIssues.includes(issue.id || `issue-${i}`);
+                            const issueId = issue.id || `issue-${i}`;
+
+                            const getIssueStyles = (type: string, severity: string) => {
+                                if (type.toLowerCase().includes('safety') || type.toLowerCase().includes('tone')) {
+                                    return {
+                                        border: "border-l-rose-500 bg-rose-50/20 dark:bg-rose-900/10",
+                                        icon: <ShieldCheck className="w-5 h-5 text-rose-500" />,
+                                        badge: "bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-400"
+                                    }
+                                }
+                                if (severity === "Critical") {
+                                    return {
+                                        border: "border-l-red-500",
+                                        icon: <AlertTriangle className="w-5 h-5 text-red-500" />,
+                                        badge: "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400"
+                                    }
+                                }
+                                return {
+                                    border: "border-l-blue-500",
+                                    icon: <Info className="w-5 h-5 text-blue-500" />,
+                                    badge: "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400"
+                                }
+                            }
+
+                            const styles = getIssueStyles(issue.type, issue.severity);
+
+                            return (
+                                <Card key={issueId} className={cn("overflow-hidden border-l-4 transition-all", styles.border)}>
+                                    <div
+                                        className="p-4 flex items-center justify-between cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-900/50 transition-colors"
+                                        onClick={() => toggleIssue(issueId)}
+                                    >
+                                        <div className="flex items-center gap-3">
+                                            <Badge
+                                                variant={
+                                                    issue.severity === "Critical" ? "destructive" :
+                                                        issue.severity === "Warning" ? "warning" : "secondary"
+                                                }
+                                                className={issue.severity === "Warning" ? "bg-amber-500 hover:bg-amber-600 text-white" : ""}
+                                            >
+                                                {issue.severity}
+                                            </Badge>
+                                            <span className="font-semibold">{issue.type}</span>
+                                        </div>
+                                        {isExpanded ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}
+                                    </div>
+
+                                    {isExpanded && (
+                                        <CardContent className="pt-0 pb-4 animate-in slide-in-from-top-2">
+                                            <div className="grid gap-4 text-sm">
+                                                <div className="bg-slate-100 dark:bg-slate-800/50 p-3 rounded border-l-2 border-slate-300 dark:border-slate-700">
+                                                    <span className="font-semibold text-slate-700 dark:text-slate-300 block text-xs uppercase tracking-wider mb-1">Problematic Text</span>
+                                                    <span className="text-slate-900 dark:text-slate-100 italic">"{issue.problem_text}"</span>
+                                                </div>
+                                                <div className="text-muted-foreground">
+                                                    <span className="font-semibold text-foreground">Why it matters: </span>
+                                                    {issue.why_it_matters}
+                                                </div>
+                                                <div className="bg-green-50 dark:bg-green-950/20 p-3 rounded border-l-2 border-green-500 flex flex-col sm:flex-row items-center justify-between gap-4">
+                                                    <div className="flex-1">
+                                                        <span className="font-semibold text-green-700 dark:text-green-400 block text-xs uppercase tracking-wider mb-1">Suggested Fix</span>
+                                                        <span className="text-slate-800 dark:text-slate-200">{issue.suggested_fix}</span>
+                                                    </div>
+                                                    <Button
+                                                        size="sm"
+                                                        className="shrink-0 bg-green-600 hover:bg-green-700 whitespace-nowrap"
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            onApplyFix && onApplyFix(issue);
+                                                        }}
+                                                    >
+                                                        Apply Fix
+                                                    </Button>
+                                                </div>
+                                            </div>
+                                        </CardContent>
+                                    )}
+                                </Card>
+                            );
+                        })}
+                    </div>
+                </TabsContent>
+
+                <TabsContent value="optimized" className="mt-6">
+                    <Card className="border-2 border-blue-200 dark:border-blue-900/50">
+                        <CardHeader className="flex flex-row items-center justify-between bg-blue-50/50 dark:bg-blue-900/20 border-b border-blue-100 dark:border-blue-900/30">
+                            <div>
+                                <CardTitle className="text-lg">AI Optimized JD</CardTitle>
+                                <CardDescription>Address all issues with this rewritten version.</CardDescription>
+                            </div>
+                            <Button size="sm" onClick={() => copyToClipboard(data.optimized_jd, setCopiedOptimized)} className="gap-2">
+                                {copiedOptimized ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                                {copiedOptimized ? "Copied" : "Copy JD"}
+                            </Button>
+                        </CardHeader>
+                        <CardContent className="pt-6">
+                            <div className="max-w-none">
+                                <pre className="whitespace-pre-wrap font-sans text-sm leading-relaxed p-6 bg-slate-50 dark:bg-slate-900/50 rounded-lg text-slate-800 dark:text-slate-200 border border-slate-100 dark:border-slate-800 shadow-inner">
+                                    {data.optimized_jd}
+                                </pre>
+                            </div>
+                        </CardContent>
+                    </Card>
+                </TabsContent>
+            </Tabs>
         </div>
     );
 };

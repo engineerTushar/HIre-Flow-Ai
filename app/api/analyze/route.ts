@@ -4,7 +4,7 @@ import { ANALYSIS_SYSTEM_PROMPT, constructUserPrompt } from "@/lib/prompt";
 
 export async function POST(req: Request) {
     try {
-        const { role, level, content } = await req.json();
+        const { role, level, content, additionalInfo } = await req.json();
 
         if (!content || !role || !level) {
             return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
@@ -13,7 +13,7 @@ export async function POST(req: Request) {
         const completion = await groq.chat.completions.create({
             messages: [
                 { role: "system", content: ANALYSIS_SYSTEM_PROMPT },
-                { role: "user", content: constructUserPrompt(role, level, content) },
+                { role: "user", content: constructUserPrompt(role, level, content, additionalInfo) },
             ],
             model: "llama-3.3-70b-versatile",
             temperature: 0.3,
