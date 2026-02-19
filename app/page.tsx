@@ -64,7 +64,7 @@ export default function Home() {
     // User Management (Local Storage based)
     const [userEmail, setUserEmail] = useState<string | null>(null);
     const [isAdmin, setIsAdmin] = useState(false);
-    const ADMIN_EMAIL = "[EMAIL_ADDRESS]";
+    const ADMIN_EMAIL = process.env.NEXT_PUBLIC_ADMIN_EMAIL || "admintk209@gmail.com";
 
     const loadingSteps = [
         "Analyzing tone and clarity...",
